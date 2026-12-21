@@ -1,0 +1,309 @@
+name: sharding-repl-cache
+services:
+  pymongo_api_redis_cluster:
+    container_name: pymongo_api_redis_cluster
+    build:
+      context: api_app
+      dockerfile: Dockerfile
+    ports:
+      - '8080:8080'
+    environment:
+      MONGODB_URL: "mongodb://mongos_router:27020/?readPreference=secondaryPreferred"
+      MONGODB_DATABASE_NAME: "somedb"
+      REDIS_URL: "redis://redis_1:7001"
+    networks:
+      - app-network
+
+  # ================= СЕРВЕР КОНФИГУРАЦИИ (3 реплики) =================
+  configSrv1:
+    image: mongo:latest
+    container_name: configSrv1
+    restart: always
+    ports:
+      - "27017:27017"
+    networks:
+      - app-network
+    volumes:
+      - config1-data:/data/db
+    command: ["--configsvr", "--replSet", "config_server", "--bind_ip_all", "--port", "27017", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27017", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  configSrv2:
+    image: mongo:latest
+    container_name: configSrv2
+    restart: always
+    ports:
+      - "27025:27025"
+    networks:
+      - app-network
+    volumes:
+      - config2-data:/data/db
+    command: ["--configsvr", "--replSet", "config_server", "--bind_ip_all", "--port", "27025", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27025", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  configSrv3:
+    image: mongo:latest
+    container_name: configSrv3
+    restart: always
+    ports:
+      - "27026:27026"
+    networks:
+      - app-network
+    volumes:
+      - config3-data:/data/db
+    command: ["--configsvr", "--replSet", "config_server", "--bind_ip_all", "--port", "27026", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27026", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  # ================= ШАРД 1 (3 реплики) =================
+  shard1_1:
+    image: mongo:latest
+    container_name: shard1_1
+    restart: always
+    ports:
+      - "27018:27018"
+    networks:
+      - app-network
+    volumes:
+      - shard1-1-data:/data/db
+    command: ["--shardsvr", "--replSet", "shard1", "--bind_ip_all", "--port", "27018", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27018", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  shard1_2:
+    image: mongo:latest
+    container_name: shard1_2
+    restart: always
+    ports:
+      - "27021:27021"
+    networks:
+      - app-network
+    volumes:
+      - shard1-2-data:/data/db
+    command: ["--shardsvr", "--replSet", "shard1", "--bind_ip_all", "--port", "27021", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27021", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  shard1_3:
+    image: mongo:latest
+    container_name: shard1_3
+    restart: always
+    ports:
+      - "27022:27022"
+    networks:
+      - app-network
+    volumes:
+      - shard1-3-data:/data/db
+    command: ["--shardsvr", "--replSet", "shard1", "--bind_ip_all", "--port", "27022", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27022", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  # ================= ШАРД 2 (3 реплики) =================
+  shard2_1:
+    image: mongo:latest
+    container_name: shard2_1
+    restart: always
+    ports:
+      - "27019:27019"
+    networks:
+      - app-network
+    volumes:
+      - shard2-1-data:/data/db
+    command: ["--shardsvr", "--replSet", "shard2", "--bind_ip_all", "--port", "27019", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27019", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  shard2_2:
+    image: mongo:latest
+    container_name: shard2_2
+    restart: always
+    ports:
+      - "27023:27023"
+    networks:
+      - app-network
+    volumes:
+      - shard2-2-data:/data/db
+    command: ["--shardsvr", "--replSet", "shard2", "--bind_ip_all", "--port", "27023", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27023", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  shard2_3:
+    image: mongo:latest
+    container_name: shard2_3
+    restart: always
+    ports:
+      - "27024:27024"
+    networks:
+      - app-network
+    volumes:
+      - shard2-3-data:/data/db
+    command: ["--shardsvr", "--replSet", "shard2", "--bind_ip_all", "--port", "27024", "--wiredTigerCacheSizeGB", "0.25"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27024", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  # ================= РОУТЕР =================
+  mongos_router:
+    image: mongo:latest
+    container_name: mongos_router
+    restart: always
+    ports:
+      - "27020:27020"
+    networks:
+      - app-network
+    command:
+      [
+        "mongos",
+        "--configdb",
+        "config_server/configSrv1:27017,configSrv2:27025,configSrv3:27026",
+        "--bind_ip_all",
+        "--port",
+        "27020"
+      ]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27020", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      start_period: 10s
+
+  # ================= REDIS CLUSTER (3 шарда по 2 узла = 6 контейнеров) =================
+  redis_1:
+    image: redis:7-alpine
+    container_name: redis_1
+    restart: always
+    ports:
+      - "7001:7001"
+    networks:
+      - app-network
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis1-data:/data
+    command: [ "redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7001" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-p", "7001", "ping" ]
+      interval: 5s
+      start_period: 5s
+
+  redis_2:
+    image: redis:7-alpine
+    container_name: redis_2
+    restart: always
+    ports:
+      - "7002:7002"
+    networks:
+      - app-network
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis2-data:/data
+    command: [ "redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7002" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-p", "7002", "ping" ]
+      interval: 5s
+      start_period: 5s
+
+  redis_3:
+    image: redis:7-alpine
+    container_name: redis_3
+    restart: always
+    ports:
+      - "7003:7003"
+    networks:
+      - app-network
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis3-data:/data
+    command: [ "redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7003" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-p", "7003", "ping" ]
+      interval: 5s
+      start_period: 5s
+
+  redis_4:
+    image: redis:7-alpine
+    container_name: redis_4
+    restart: always
+    ports:
+      - "7004:7004"
+    networks:
+      - app-network
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis4-data:/data
+    command: [ "redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7004" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-p", "7004", "ping" ]
+      interval: 5s
+      start_period: 5s
+
+  redis_5:
+    image: redis:7-alpine
+    container_name: redis_5
+    restart: always
+    ports:
+      - "7005:7005"
+    networks:
+      - app-network
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis5-data:/data
+    command: [ "redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7005" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-p", "7005", "ping" ]
+      interval: 5s
+      start_period: 5s
+
+  redis_6:
+    image: redis:7-alpine
+    container_name: redis_6
+    restart: always
+    ports:
+      - "7006:7006"
+    networks:
+      - app-network
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis6-data:/data
+    command: [ "redis-server", "/usr/local/etc/redis/redis.conf", "--port", "7006" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-p", "7006", "ping" ]
+      interval: 5s
+      start_period: 5s
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  config1-data:
+  config2-data:
+  config3-data:
+  shard1-1-data:
+  shard1-2-data:
+  shard1-3-data:
+  shard2-1-data:
+  shard2-2-data:
+  shard2-3-data:
+  redis1-data:
+  redis2-data:
+  redis3-data:
+  redis4-data:
+  redis5-data:
+  redis6-data:
